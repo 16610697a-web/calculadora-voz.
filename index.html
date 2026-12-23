@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#5b4bdb">
+<title>Calculadora por voz</title>
+<meta name="claude:search" content="Calculadora que escucha todo el tiempo y hace cuentas dictadas en español, pensada para contar inventario sin tocar el celular. Muestra un total grande, la última operación y una tira con el historial; entiende sumas, restas, multiplicaciones, divisiones y porcentajes dichos en voz.">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icono-192.png">
+<link rel="apple-touch-icon" href="icono-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Lexend:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme:light;
+  --bg:#f4f1ff; --card:#ffffff; --ink:#221c3d; --soft:#6d6890;
+  --lila:#5b4bdb; --lila2:#e7e2ff; --menta:#1f9d73; --menta2:#d9f7ea;
+  --coral:#e2555a; --coral2:#ffe1e1; --amar:#ffe9a8;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Lexend,system-ui,sans-serif;
+  display:flex;flex-direction:column;overflow:hidden;-webkit-tap-highlight-color:transparent}
+button{font:inherit;cursor:pointer;border:0}
+header{display:flex;align-items:center;justify-content:space-between;padding:10px 16px 0}
+header h1{font:800 20px/1 'Baloo 2',sans-serif;margin:0;color:var(--lila)}
+.chips{display:flex;gap:6px}
+.chip{background:var(--card);color:var(--soft);border-radius:99px;padding:6px 12px;font-size:13px;min-height:34px}
+.chip.on{background:var(--lila2);color:var(--lila);font-weight:600}
+
+#pantalla{margin:10px 12px 0;background:var(--card);border-radius:22px;padding:14px 18px 16px;
+  box-shadow:0 6px 18px rgba(91,75,219,.10)}
+#etqTotal{font-size:13px;color:var(--soft);display:flex;justify-content:space-between}
+#total{font:800 clamp(52px,17vw,96px)/1 'Baloo 2',sans-serif;letter-spacing:-1px;margin-top:4px;
+  overflow-wrap:anywhere;transition:color .2s}
+#total.flash{color:var(--menta)}
+#ultima{font-size:18px;color:var(--soft);min-height:27px;margin-top:2px;overflow-wrap:anywhere}
+#ultima b{color:var(--ink)}
+
+#oido{margin:10px 12px 0;border-radius:16px;padding:10px 14px;min-height:48px;font-size:17px;
+  background:var(--lila2);color:var(--lila);display:flex;align-items:center;gap:10px}
+#oido.nada{background:var(--coral2);color:var(--coral)}
+#oido .punto{width:12px;height:12px;border-radius:50%;background:#b9b3d8;flex:none}
+body.escuchando #oido .punto{background:var(--menta);animation:lat 1.2s infinite}
+@keyframes lat{50%{transform:scale(1.5);opacity:.5}}
+#oidoTxt{overflow-wrap:anywhere}
+
+#tira{flex:1;overflow-y:auto;margin:10px 12px 0;padding:0 2px}
+#tira:empty::before{content:"Aquí aparece cada cuenta que dictes.";color:var(--soft);font-size:15px;display:block;padding:14px 4px}
+.fila{display:flex;justify-content:space-between;align-items:baseline;gap:10px;background:var(--card);
+  border-radius:14px;padding:9px 14px;margin-bottom:6px;font-size:17px}
+.fila .op{color:var(--soft);overflow-wrap:anywhere}
+.fila .res{font-weight:600;white-space:nowrap}
+.fila .acum{display:block;font-size:12px;color:var(--soft);font-weight:400;text-align:right}
+.fila.corr{outline:2px solid var(--amar)}
+.fila.reset{background:transparent;color:var(--soft);font-size:13px;justify-content:center;padding:4px}
+
+#barra{display:grid;grid-template-columns:1fr 1.5fr 1fr;gap:8px;padding:10px 12px calc(12px + env(safe-area-inset-bottom))}
+#barra button{border-radius:18px;min-height:58px;font-weight:600;font-size:15px;background:var(--card);color:var(--ink)}
+#btnMic{background:var(--lila);color:#fff;font-size:17px}
+body.escuchando #btnMic{background:var(--menta)}
+#btnMic small{display:block;font-weight:400;font-size:12px;opacity:.85}
+
+#escribir{display:flex;gap:6px;margin:8px 12px 0}
+#escribir input{flex:1;font:inherit;font-size:16px;border:2px solid var(--lila2);border-radius:14px;padding:10px 12px;background:var(--card);color:var(--ink)}
+#escribir button{border-radius:14px;padding:0 14px;background:var(--lila2);color:var(--lila);font-weight:600}
+
+dialog{border:0;border-radius:22px;max-width:520px;width:calc(100% - 24px);padding:18px 18px 14px;color:var(--ink);max-height:88vh}
+dialog::backdrop{background:rgba(34,28,61,.45)}
+dialog h2{font:800 22px/1.1 'Baloo 2',sans-serif;margin:0 0 8px;color:var(--lila)}
+dialog h3{font-size:15px;margin:14px 0 4px}
+dialog ul{margin:0;padding-left:18px}
+dialog li{margin:3px 0}
+dialog code{background:var(--lila2);border-radius:6px;padding:1px 6px;color:var(--lila)}
+.opc{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #eee}
+.opc input{width:24px;height:24px;flex:none}
+.opc small{display:block;color:var(--soft)}
+.cerrar{margin-top:12px;width:100%;min-height:48px;border-radius:14px;background:var(--lila);color:#fff;font-weight:600}
+#aviso{display:none;margin:10px 12px 0;background:var(--amar);border-radius:14px;padding:10px 14px;font-size:14px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Calculadora por voz</h1>
+  <div class="chips">
+    <button class="chip" id="chipModo" type="button">Suma todo</button>
+    <button class="chip" id="chipAyuda" type="button">Ayuda</button>
+  </div>
+</header>
+
+<div id="aviso"></div>
+
+<section id="pantalla">
+  <div id="etqTotal"><span>Total</span><span id="conteo"></span></div>
+  <div id="total">0</div>
+  <div id="ultima">Toca Escuchar y dicta: <b>12 por 48</b></div>
+</section>
+
+<div id="oido"><span class="punto"></span><span id="oidoTxt">Micrófono apagado</span></div>
+
+<div id="tira"></div>
+
+<form id="escribir" autocomplete="off">
+  <input id="txtPrueba" placeholder="O escribe aquí: 3 cajas de 24" enterkeyhint="done">
+  <button type="submit">Ok</button>
+</form>
+
+<nav id="barra">
+  <button id="btnDeshacer" type="button">Deshacer</button>
+  <button id="btnMic" type="button">Escuchar<small>sin tocar más</small></button>
+  <button id="btnBorrar" type="button">Borrar</button>
+</nav>
+
+<dialog id="ayuda">
+  <h2>Qué puedes decir</h2>
+  <h3>Cuentas</h3>
+  <ul>
+    <li><code>12 por 48</code>, <code>3 cajas de 24</code>, <code>2 docenas</code></li>
+    <li><code>más 36</code>, <code>menos 5</code>, <code>por 2</code>, <code>entre 4</code> (sobre el total)</li>
+    <li><code>tres punto cinco</code>, <code>dos y medio</code></li>
+    <li><code>más 16 por ciento</code>, <code>15 por ciento de 200</code></li>
+  </ul>
+  <h3>Comandos</h3>
+  <ul>
+    <li><code>total</code> o <code>cuánto llevo</code>: te dice el total en voz alta</li>
+    <li><code>deshacer</code> o <code>quita la última</code></li>
+    <li><code>borrar</code>, <code>limpiar</code> o <code>nueva cuenta</code>: el total vuelve a 0</li>
+    <li><code>pausa</code>: deja de anotar (sigue oyendo) · <code>sigue</code>: vuelve a anotar</li>
+  </ul>
+  <h3>Ajustes</h3>
+  <label class="opc"><span>Sumar cada cuenta al total<small>Apagado: cada cuenta nueva reemplaza el total</small></span><input type="checkbox" id="optSuma" checked></label>
+  <label class="opc"><span>Respuesta rápida<small>Anota sin esperar a que termines la frase. Si se equivoca, se corrige sola.</small></span><input type="checkbox" id="optRapida" checked></label>
+  <label class="opc"><span>Decir cada resultado en voz<small>Mientras habla, no anota lo que oye</small></span><input type="checkbox" id="optHablar"></label>
+  <label class="opc"><span>Vibrar al anotar<small>Una vibración: anotado. Dos: no entendí.</small></span><input type="checkbox" id="optVibrar" checked></label>
+  <label class="opc"><span>Escucha continua<small>Apágala si en tu celular se repiten las cuentas</small></span><input type="checkbox" id="optContinua" checked></label>
+  <button class="cerrar" id="cerrarAyuda" type="button">Listo</button>
+</dialog>
+
+<script>
+// PARSER-START
+const Calc = (() => {
+  const UNI = {cero:0,un:1,uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9};
+  const TEEN = {diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,dieciocho:18,diecinueve:19,
+    veinte:20,veintiun:21,veintiuno:21,veintiuna:21,veintidos:22,veintitres:23,veinticuatro:24,veinticinco:25,veintiseis:26,
+    veintisiete:27,veintiocho:28,veintinueve:29};
+  const TENS = {treinta:30,cuarenta:40,cincuenta:50,sesenta:60,setenta:70,ochenta:80,noventa:90};
+  const HUND = {cien:100,ciento:100,doscientos:200,doscientas:200,trescientos:300,trescientas:300,cuatrocientos:400,cuatrocientas:400,
+    quinientos:500,quinientas:500,seiscientos:600,seiscientas:600,setecientos:700,setecientas:700,ochocientos:800,ochocientas:800,
+    novecientos:900,novecientas:900};
+  const UNIDADES = new Set(('caja cajas pieza piezas pza pzas pz paquete paquetes paq bulto bultos costal costales unidad unidades '+
+    'kilo kilos kg kgs gramos litro litros lt lts lata latas botella botellas bolsa bolsas sobres frasco frascos rollo rollos '+
+    'charola charolas display displays tira tiras fardo fardos pesos peso varios').split(' '));
+  const RELLENO = new Set('son es igual a eh em este pues ok okey bueno va dale ahi hay tengo llevo mas_o_menos ya'.split(' '));
+  const COMANDOS = [
+    {re:/^(?:(?:dime|dame|cual es|cuanto es)\s+)?(?:el\s+)?(?:total|resultado|cuanto llevo|cuanto va|cuanto van|cuanto es en total|igual|repite|repitelo)$/, c:'total'},
+    {re:/^(?:deshacer|deshaz|deshazlo|atras|regresa|quita(?:\s+(?:la|el|lo))?\s+(?:ultim[oa]|ultima cuenta)|borra(?:\s+(?:la|el|lo))?\s+ultim[oa]|me equivoque|esa no|eso no|cancela(?:\s+eso)?)$/, c:'deshacer'},
+    {re:/^(?:borrar|borra(?:\s+todo)?|limpiar|limpia(?:\s+todo)?|reiniciar|reinicia|nueva cuenta|empezar de nuevo|desde cero|resetear|reset|clear)$/, c:'borrar'},
+    {re:/^(?:pausa|pausar|para|espera|alto|deten(?:te)?|stop)$/, c:'pausa'},
+    {re:/^(?:sigue|seguir|continua|continuar|reanuda|reanudar|ya sigue|listo sigue)$/, c:'sigue'},
+  ];
+
+  function norm(s){
+    return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+      .replace(/[¿?¡!"“”]/g,' ').replace(/\s+/g,' ').trim();
+  }
+
+  // Convierte el texto en una lista de piezas
+  function piezas(texto){
+    let s = ' ' + norm(texto) + ' ';
+    s = s.replace(/\$/g,' ');
+    s = s.replace(/(\d)\s*[x×*]\s*(?=\d)/g,'$1 por ');
+    s = s.replace(/[×*]/g,' por ').replace(/÷/g,' entre ').replace(/(\d)\s*\/\s*(?=\d)/g,'$1 entre ');
+    s = s.replace(/\+/g,' mas ').replace(/(\d)\s*%/g,'$1 porciento ').replace(/%/g,' porciento ');
+    s = s.replace(/(\s)-(?=\s*\d)/g,'$1 menos ').replace(/(\d)\s+-\s*(?=\d)/g,'$1 menos ');
+    s = s.replace(/\bpor\s*cien(?:to)?\b/g,' porciento ');
+    s = s.replace(/\b(?:dividido|divido|dividir)\s+(?:entre|por|en|para)\b/g,' entre ').replace(/\b(?:dividido|divido)\b/g,' entre ');
+    s = s.replace(/\bmultiplicad[oa]\s+por\b/g,' por ').replace(/\bpor\s+por\b/g,' por ');
+    s = s.replace(/\bveces\b/g,' por ').replace(/\b(\d+)\s*x\b/g,'$1 por ').replace(/\bx\s+(?=\d)/g,' por ');
+    s = s.replace(/\bmenos\s+menos\b/g,' mas ');
+    s = s.replace(/\bveinti\s+(un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve)\b/g,'veinti$1');
+    s = s.replace(/\bdieci\s+(seis|siete|ocho|nueve)\b/g,'dieci$1');
+    // números con separadores: 1,200  1.5  2,5
+    s = s.replace(/\d+(?:[.,]\d+)*/g, m => {
+      if(/^\d{1,3}(,\d{3})+$/.test(m)) return ' ' + m.replace(/,/g,'') + ' ';
+      if(/^\d{1,3}(\.\d{3}){2,}$/.test(m)) return ' ' + m.replace(/\./g,'') + ' ';
+      if(/^\d+,\d+$/.test(m)) return ' ' + m.replace(',','.') + ' ';
+      return ' ' + m.replace(/,/g,'') + ' ';
+    });
+    return s.trim().split(/\s+/).filter(Boolean);
+  }
+
+  const esDig = w => /^\d+(\.\d+)?$/.test(w);
+  const esPalNum = w => w in UNI || w in TEEN || w in TENS || w in HUND || w==='mil' || /^millon(es)?$/.test(w);
+
+  // Lee un número que empieza en w[i]; devuelve {v, j} o null
+  function leerNumero(w, i){
+    let total = 0, actual = 0, ult = null, usado = false, j = i;
+    while(j < w.length){
+      const p = w[j];
+      if(esDig(p)){
+        const n = parseFloat(p);
+        if(!usado){ actual = n; ult = 'dig'; usado = true; j++; continue; }
+        if(ult==='mil' && n < 1000 && actual===0){ actual = n; ult='dig'; j++; continue; }
+        if(ult==='hund' && n < 100 && actual%100===0){ actual += n; ult='dig'; j++; continue; }
+        break;
+      }
+      if(p in HUND){
+        if(usado && !(ult==='mil')) break;
+        actual += HUND[p]; ult='hund'; usado=true; j++; continue;
+      }
+      if(p in TENS){
+        if(usado && !(ult==='mil'||ult==='hund')) break;
+        actual += TENS[p]; ult='tens'; usado=true; j++;
+        if(w[j]==='y' && w[j+1] in UNI && UNI[w[j+1]]>0){ actual += UNI[w[j+1]]; ult='uni'; j+=2; }
+        continue;
+      }
+      if(p in TEEN){
+        if(usado && !(ult==='mil'||ult==='hund')) break;
+        actual += TEEN[p]; ult='teen'; usado=true; j++; continue;
+      }
+      if(p in UNI){
+        if(usado && !(ult==='mil'||ult==='hund')) break;
+        // "un" / "una" seguido de algo que no es número: probablemente "una caja"
+        actual += UNI[p]; ult='uni'; usado=true; j++; continue;
+      }
+      if(p==='mil'){
+        if(ult==='mil') break;
+        total += (usado ? actual : 1) * 1000; actual = 0; ult='mil'; usado=true; j++; continue;
+      }
+      if(/^millon(es)?$/.test(p)){
+        total = (total + (usado ? actual : 1)) * 1e6; actual = 0; ult='mil'; usado=true; j++; continue;
+      }
+      break;
+    }
+    if(!usado) return null;
+    let v = total + actual;
+    // decimales: "punto cinco", "punto 25", "punto cero cinco"
+    if((w[j]==='punto' || w[j]==='coma') && j+1 < w.length){
+      let k = j+1, dec = '';
+      if(esDig(w[k])){ dec = w[k].replace('.',''); k++; }
+      else {
+        // dígitos sueltos dichos uno por uno (cero cinco) o un número entero (veinticinco)
+        while(k < w.length && w[k] in UNI){ dec += UNI[w[k]]; k++; }
+        if(dec==='' ){ const r = leerNumero(w, k); if(r && Number.isInteger(r.v)){ dec = String(r.v); k = r.j; } }
+        else if(dec.length===1 && dec==='0' ){ const r = leerNumero(w,k); if(r && Number.isInteger(r.v)){ dec += String(r.v); k = r.j; } }
+      }
+      if(dec!==''){ v = parseFloat(Math.floor(v) + '.' + dec); j = k; }
+    }
+    if(w[j]==='y' && (w[j+1]==='medio' || w[j+1]==='media')){ v += 0.5; j += 2; }
+    else if(w[j]==='y' && w[j+1]==='cuarto'){ v += 0.25; j += 2; }
+    return {v, j};
+  }
+
+  // Convierte palabras en fichas: {t:'n',v,pct} {t:'op',v}
+  function fichas(w){
+    const out = []; let raras = 0; let i = 0;
+    const ultima = () => out[out.length-1];
+    while(i < w.length){
+      const p = w[i];
+      if(p==='medio' || p==='media'){
+        if(w[i+1]==='docena'){ out.push({t:'n',v:6}); i+=2; continue; }
+        out.push({t:'n',v:0.5}); i++; continue;
+      }
+      if(p==='docena' || p==='docenas'){
+        if(ultima() && ultima().t==='n') { out.push({t:'op',v:'*'}); }
+        out.push({t:'n',v:12}); i++; continue;
+      }
+      if(esDig(p) || esPalNum(p)){
+        const r = leerNumero(w, i);
+        if(r){
+          const n = {t:'n', v:r.v};
+          i = r.j;
+          if(w[i]==='porciento'){ n.pct = true; i++; }
+          out.push(n); continue;
+        }
+      }
+      if((p==='punto'||p==='coma') && !(ultima()&&ultima().t==='n') && i+1 < w.length && (esDig(w[i+1])||esPalNum(w[i+1]))){
+        // "punto cinco" = 0.5
+        const r = leerNumero(['cero'].concat(w.slice(i)), 0);
+        if(r){ const n = {t:'n', v:r.v}; i = i + r.j - 1; if(w[i]==='porciento'){ n.pct = true; i++; } out.push(n); continue; }
+      }
+      if(p==='porciento'){ if(ultima()&&ultima().t==='n'){ ultima().pct=true; } i++; continue; }
+      if(p==='mas'||p==='suma'||p==='sumale'||p==='agrega'||p==='agregale'||p==='aumenta'){ out.push({t:'op',v:'+'}); i++; continue; }
+      if(p==='menos'||p==='resta'||p==='restale'||p==='quitale'){ out.push({t:'op',v:'-'}); i++; continue; }
+      if(p==='por'||p==='multiplica'||p==='multiplicado'){ out.push({t:'op',v:'*'}); i++; continue; }
+      if(p==='entre'||p==='sobre'||p==='divide'||p==='dividelo'){ out.push({t:'op',v:'/'}); i++; continue; }
+      if(p==='de' || p==='con'){
+        // "3 cajas de 24" o "15 por ciento de 200"
+        if(ultima() && ultima().t==='n' && i+1 < w.length && (esDig(w[i+1])||esPalNum(w[i+1])||w[i+1]==='a')){ out.push({t:'op',v:'*'}); }
+        i++; continue;
+      }
+      if(p==='y'){
+        // "12 y 15" en habla cotidiana es una suma
+        if(ultima() && ultima().t==='n' && i+1 < w.length && (esDig(w[i+1])||esPalNum(w[i+1]))) out.push({t:'op',v:'+'});
+        i++; continue;
+      }
+      if(UNIDADES.has(p) || RELLENO.has(p) || p==='el' || p==='la' || p==='los' || p==='las'){ i++; continue; }
+      raras++; i++;
+    }
+    return {out, raras};
+  }
+
+  // Parte las fichas en cuentas sueltas: dos números seguidos sin operación = dos cuentas
+  function cuentas(f){
+    const grupos = []; let g = [];
+    for(const x of f){
+      if(x.t==='n' && g.length && g[g.length-1].t==='n'){ grupos.push(g); g = []; }
+      if(x.t==='op' && g.length && g[g.length-1].t==='op'){ g[g.length-1] = x; continue; }
+      g.push(x);
+    }
+    if(g.length) grupos.push(g);
+    return grupos;
+  }
+
+  // Evalúa con jerarquía: primero × y ÷, luego + y −. "base" es el total cuando la cuenta empieza con operación.
+  function evaluar(g, base){
+    let f = g.slice();
+    if(f.length && f[0].t==='op') f.unshift({t:'n', v:base});
+    while(f.length && f[f.length-1].t==='op') f.pop();
+    if(!f.length) return null;
+    // términos
+    const terminos = []; let signo = '+'; let i = 0;
+    while(i < f.length){
+      let x = f[i];
+      if(x.t==='op'){ if(x.v==='+'||x.v==='-') signo = x.v; i++; continue; }
+      let val = x.pct ? x.v/100 : x.v; let soloPct = !!x.pct; i++;
+      while(i < f.length-1 && f[i].t==='op' && (f[i].v==='*'||f[i].v==='/')){
+        const y = f[i+1]; if(y.t!=='n') break;
+        const yv = y.pct ? y.v/100 : y.v;
+        if(f[i].v==='*') val *= yv; else { if(yv===0) return {error:'No se puede dividir entre 0'}; val /= yv; }
+        soloPct = false; i += 2;
+      }
+      terminos.push({signo, val, soloPct, pctNum: soloPct ? x.v : null});
+      signo = '+';
+    }
+    let r = 0;
+    terminos.forEach((t, k) => {
+      if(t.soloPct && k>0){ r = t.signo==='+' ? r*(1+t.pctNum/100) : r*(1-t.pctNum/100); }
+      else r = t.signo==='+' ? r + t.val : r - t.val;
+    });
+    return {valor: Math.round(r*1e6)/1e6};
+  }
+
+  const fmt = n => Number(n).toLocaleString('es-MX',{maximumFractionDigits:4});
+  function mostrar(g, base){
+    const s = g.map(x => x.t==='n' ? fmt(x.v)+(x.pct?' %':'') : ({'+':'+','-':'−','*':'×','/':'÷'})[x.v]).join(' ');
+    return s;
+  }
+
+  // Analiza una frase. Devuelve {tipo:'comando',c} | {tipo:'cuentas', lista:[{g,inicioOp}]} | {tipo:'nada'}
+  function analizar(texto){
+    const t = norm(texto).replace(/^(?:oye|ok|okey|bueno|a ver|haber|este|eh)\s+/,'').replace(/[.,;:]+$/,'').trim();
+    if(!t) return {tipo:'nada'};
+    for(const c of COMANDOS){ if(c.re.test(t)) return {tipo:'comando', c:c.c}; }
+    const w = piezas(t);
+    const {out, raras} = fichas(w);
+    const nums = out.filter(x=>x.t==='n').length;
+    if(!nums) return {tipo:'nada', texto:t};
+    // si hay más palabras raras que números, es plática, no una cuenta
+    if(raras > Math.max(1, nums)) return {tipo:'nada', texto:t};
+    const lista = cuentas(out).filter(g => g.some(x=>x.t==='n')).map(g => ({g, inicioOp: g[0].t==='op'}));
+    return {tipo:'cuentas', lista};
+  }
+
+  // ¿La frase parece terminada? (no termina en operación, "punto", "y", "de", "mil")
+  function completa(texto){
+    const w = piezas(texto); if(!w.length) return false;
+    const u = w[w.length-1];
+    if(/^(mas|menos|por|entre|sobre|de|y|punto|coma|mil|cien|ciento|dividido|multiplicado|veinti|dieci)$/.test(u)) return false;
+    if(u in TENS) return false; // "cuarenta..." puede seguir "y ocho"
+    if(u in HUND) return false; // "trescientos..." puede seguir
+    return true;
+  }
+
+  return {analizar, evaluar, mostrar, fmt, completa, norm};
+})();
+// PARSER-END
+
+{
+const $ = id => document.getElementById(id);
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+// ---------- estado ----------
+let st = {total:0, tira:[], suma:true, rapida:true, hablar:false, vibrar:true, continua:true};
+try{ Object.assign(st, JSON.parse(localStorage.getItem('calcVoz')||'{}')); }catch(e){}
+const guardar = () => { try{ localStorage.setItem('calcVoz', JSON.stringify(st)); }catch(e){} };
+let pausado = false;
+
+function pintar(){
+  $('total').textContent = Calc.fmt(st.total);
+  const cuentasN = st.tira.filter(x=>!x.reset).length;
+  $('conteo').textContent = cuentasN ? cuentasN + (cuentasN===1?' cuenta':' cuentas') : '';
+  $('tira').innerHTML = st.tira.slice().reverse().map(x => x.reset
+    ? `<div class="fila reset">— total en 0 —</div>`
+    : `<div class="fila${x.corr?' corr':''}"><span class="op">${esc(x.op)}</span><span class="res">${esc(Calc.fmt(x.val))}<span class="acum">total ${esc(Calc.fmt(x.despues))}</span></span></div>`
+  ).join('');
+  $('chipModo').textContent = st.suma ? 'Suma todo' : 'Una a una';
+  $('chipModo').classList.toggle('on', st.suma);
+  $('optSuma').checked = st.suma; $('optRapida').checked = st.rapida; $('optHablar').checked = st.hablar;
+  $('optVibrar').checked = st.vibrar; $('optContinua').checked = st.continua;
+}
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+
+function flash(){ const t=$('total'); t.classList.add('flash'); setTimeout(()=>t.classList.remove('flash'), 450); }
+function vib(p){ if(st.vibrar && navigator.vibrate) try{ navigator.vibrate(p); }catch(e){} }
+
+// ---------- aplicar cuentas ----------
+let ultimoId = 0;
+function aplicar(texto, origen){
+  const a = Calc.analizar(texto);
+  if(a.tipo==='comando'){ comando(a.c); return {ok:true, ids:[]}; }
+  if(a.tipo!=='cuentas'){ return {ok:false}; }
+  if(pausado){ setOido('En pausa: di "sigue" para anotar', false); return {ok:false, pausa:true}; }
+  const ids = []; let err = null;
+  for(const {g, inicioOp} of a.lista){
+    const antes = st.total;
+    const r = Calc.evaluar(g, antes);
+    if(!r){ continue; }
+    if(r.error){ err = r.error; continue; }
+    let despues, val, op;
+    if(inicioOp){ despues = r.valor; val = r.valor; op = 'total ' + Calc.mostrar(g, antes); }
+    else { val = r.valor; despues = st.suma ? antes + val : val; despues = Math.round(despues*1e6)/1e6; op = Calc.mostrar(g, antes); }
+    const id = ++ultimoId;
+    st.tira.push({id, op, val, antes, despues, texto});
+    st.total = despues; ids.push(id);
+    $('ultima').innerHTML = `<b>${esc(op)}</b> = ${esc(Calc.fmt(val))}`;
+  }
+  if(err){ $('ultima').textContent = err; vib([40,80,40]); }
+  if(!ids.length) return {ok:false};
+  if(st.tira.length > 400) st.tira.splice(0, st.tira.length-400);
+  guardar(); pintar(); flash(); vib(35);
+  if(st.hablar) hablar(Calc.fmt(st.tira[st.tira.length-1].val) + (st.suma ? ', total ' + Calc.fmt(st.total) : ''));
+  return {ok:true, ids};
+}
+
+function deshacer(){
+  // quita la última cuenta (no los reinicios)
+  for(let k = st.tira.length-1; k >= 0; k--){
+    const x = st.tira[k];
+    if(x.reset){ st.total = x.antes; st.tira.splice(k,1); break; }
+    st.total = x.antes; st.tira.splice(k,1); break;
+  }
+  $('ultima').textContent = 'Se quitó la última';
+  guardar(); pintar(); vib([20,40,20]);
+}
+function borrar(){
+  if(st.total===0 && (!st.tira.length || st.tira[st.tira.length-1].reset)) return;
+  st.tira.push({reset:true, antes:st.total, id:++ultimoId});
+  st.total = 0; $('ultima').textContent = 'Total en 0. Di "deshacer" si fue sin querer.';
+  guardar(); pintar(); vib([20,40,20]);
+}
+function comando(c){
+  if(c==='total'){ hablar('Total, ' + Calc.fmt(st.total)); $('ultima').innerHTML = `Total: <b>${esc(Calc.fmt(st.total))}</b>`; }
+  else if(c==='deshacer') deshacer();
+  else if(c==='borrar') borrar();
+  else if(c==='pausa'){ pausado = true; $('ultima').textContent = 'En pausa. Di "sigue" para volver a anotar.'; vib([20,40,20]); }
+  else if(c==='sigue'){ pausado = false; $('ultima').textContent = 'Anotando otra vez'; vib(35); }
+}
+
+// Corrige una cuenta anotada de prisa cuando llega la frase completa
+function corregir(ids, texto){
+  if(!ids.length) return;
+  const ultimos = st.tira.slice(-ids.length).map(x=>x.id);
+  if(ultimos.join() !== ids.join()) return; // ya hay cuentas después: no tocar
+  const viejas = st.tira.slice(-ids.length).map(x=>x.texto);
+  const nuevo = Calc.analizar(texto);
+  const viejo = Calc.analizar(viejas[0]||'');
+  if(JSON.stringify(nuevo) === JSON.stringify(viejo)) return null;
+  // deshace las rápidas y aplica la completa
+  const base = st.tira[st.tira.length-ids.length].antes;
+  st.tira.splice(st.tira.length-ids.length); st.total = base;
+  const r = aplicar(texto);
+  if(r.ok){ r.ids.forEach(id => { const x = st.tira.find(y=>y.id===id); if(x) x.corr = true; }); guardar(); pintar(); }
+  else { guardar(); pintar(); }
+  return r.ids || [];
+}
+
+// ---------- voz que habla ----------
+let hablando = false, finHabla = 0;
+function hablar(t){
+  if(!('speechSynthesis' in window)) return;
+  try{
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(t);
+    u.lang = 'es-MX'; u.rate = 1.15;
+    const v = speechSynthesis.getVoices().find(v=>/es[-_]MX/i.test(v.lang)) || speechSynthesis.getVoices().find(v=>/^es/i.test(v.lang));
+    if(v) u.voice = v;
+    hablando = true;
+    u.onend = u.onerror = () => { hablando = false; finHabla = Date.now(); };
+    speechSynthesis.speak(u);
+  }catch(e){ hablando = false; }
+}
+const oyendoMiVoz = () => hablando || Date.now() - finHabla < 500;
+
+// ---------- reconocimiento ----------
+let rec = null, quiero = false, corriendo = false, sesion = 0;
+let rapidas = new Map();   // índice de resultado -> {texto, ids}
+let timer = null, ultimoFinal = '', tFinal = 0, ultimaActividad = 0;
+const ANDROID = /Android/i.test(navigator.userAgent);
+
+function setOido(t, ok=true){ $('oidoTxt').textContent = t; $('oido').classList.toggle('nada', !ok); }
+
+function nuevoRec(){
+  const r = new SR();
+  r.lang = 'es-MX'; r.continuous = st.continua; r.interimResults = true; r.maxAlternatives = 1;
+  r.onstart = () => { corriendo = true; ultimaActividad = Date.now(); sesion++; rapidas = new Map(); ultimoFinal = '';
+    document.body.classList.add('escuchando'); if($('oidoTxt').textContent==='Micrófono apagado') setOido(pausado ? 'En pausa (di "sigue")' : 'Escuchando…'); };
+  r.onresult = e => {
+    ultimaActividad = Date.now();
+    if(oyendoMiVoz()) return;
+    for(let i = e.resultIndex; i < e.results.length; i++){
+      const res = e.results[i]; let txt = res[0].transcript;
+      if(res.isFinal){
+        clearTimeout(timer);
+        // Chrome en Android a veces repite lo anterior dentro del nuevo resultado
+        let limpio = txt.trim();
+        const nf = Calc.norm(limpio), nu = Calc.norm(ultimoFinal);
+        // mismo texto repetido casi al instante = eco del navegador, no una cuenta nueva
+        if(nu && nf === nu && Date.now() - tFinal < 1500){ continue; }
+        if(ANDROID && nu && nf !== nu && limpio.toLowerCase().startsWith(ultimoFinal.trim().toLowerCase())) limpio = limpio.slice(ultimoFinal.trim().length);
+        ultimoFinal = txt.trim(); tFinal = Date.now();
+        const rap = rapidas.get(i);
+        if(rap){
+          rapidas.delete(i);
+          if(Calc.norm(rap.texto) !== Calc.norm(limpio)) corregir(rap.ids, limpio);
+          setOido('“' + limpio.trim() + '”');
+          continue;
+        }
+        const r2 = aplicar(limpio, 'voz');
+        if(r2.ok) setOido('“' + limpio.trim() + '”');
+        else if(!r2.pausa && limpio.trim()){ setOido('No entendí: “' + limpio.trim() + '”', false); if(Calc.analizar(limpio).texto && /\d|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|cien|mil/.test(Calc.norm(limpio))) vib([40,80,40]); }
+      } else {
+        setOido('… ' + txt.trim());
+        if(st.rapida && !rapidas.has(i)){
+          clearTimeout(timer);
+          const idx = i, t0 = txt;
+          if(Calc.completa(t0)){
+            timer = setTimeout(() => {
+              if(rapidas.has(idx) || oyendoMiVoz()) return;
+              const a = Calc.analizar(t0);
+              if(a.tipo !== 'cuentas') return; // comandos y plática esperan la frase completa
+              const r3 = aplicar(t0, 'rapida');
+              if(r3.ok) rapidas.set(idx, {texto:t0, ids:r3.ids});
+            }, 650);
+          }
+        }
+      }
+    }
+  };
+  r.onerror = e => {
+    if(e.error==='not-allowed' || e.error==='service-not-allowed'){
+      quiero = false; aviso('Chrome no dio permiso al micrófono. Toca el candado junto a la dirección, permite el micrófono y vuelve a tocar Escuchar.');
+    } else if(e.error==='audio-capture'){ aviso('No se encontró micrófono. Revisa que otra app no lo esté usando.'); }
+    else if(e.error==='network'){ setOido('Sin internet: reintentando…', false); }
+  };
+  r.onend = () => {
+    corriendo = false;
+    if(quiero){ setTimeout(arrancar, document.hidden ? 800 : 120); }
+    else { document.body.classList.remove('escuchando'); setOido('Micrófono apagado'); }
+  };
+  return r;
+}
+function arrancar(){
+  if(!quiero || corriendo || document.hidden) return;
+  try{ rec = nuevoRec(); rec.start(); }catch(e){ setTimeout(arrancar, 400); }
+}
+function aviso(t){ const a=$('aviso'); a.textContent = t; a.style.display = t ? 'block' : 'none'; }
+
+// Si el navegador deja de oír sin avisar, lo reinicia
+setInterval(() => {
+  if(quiero && !document.hidden && (!corriendo || Date.now()-ultimaActividad > 20000)){
+    try{ rec && rec.abort(); }catch(e){} corriendo = false; ultimaActividad = Date.now(); arrancar();
+  }
+}, 5000);
+
+// Mantener pantalla encendida
+let lock = null;
+async function pedirLock(){ try{ if('wakeLock' in navigator && quiero && !document.hidden) lock = await navigator.wakeLock.request('screen'); }catch(e){} }
+document.addEventListener('visibilitychange', () => { if(!document.hidden){ pedirLock(); arrancar(); } });
+
+function encender(){
+  if(!SR){ aviso('Este navegador no tiene reconocimiento de voz. Ábrela en Google Chrome.'); return; }
+  quiero = true; aviso(''); arrancar(); pedirLock();
+  $('btnMic').innerHTML = 'Escuchando<small>toca para apagar</small>';
+  // desbloquea la voz que habla en Android
+  try{ if(st.hablar) speechSynthesis.speak(new SpeechSynthesisUtterance('')); }catch(e){}
+}
+function apagar(){
+  quiero = false; try{ rec && rec.stop(); }catch(e){}
+  try{ lock && lock.release(); }catch(e){} lock = null;
+  $('btnMic').innerHTML = 'Escuchar<small>sin tocar más</small>';
+}
+
+// ---------- botones ----------
+$('btnMic').onclick = () => quiero ? apagar() : encender();
+$('btnDeshacer').onclick = deshacer;
+$('btnBorrar').onclick = borrar;
+$('chipModo').onclick = () => { st.suma = !st.suma; guardar(); pintar(); $('ultima').textContent = st.suma ? 'Cada cuenta se suma al total' : 'Cada cuenta nueva reemplaza el total'; };
+$('chipAyuda').onclick = () => $('ayuda').showModal();
+$('cerrarAyuda').onclick = () => $('ayuda').close();
+[['optSuma','suma'],['optRapida','rapida'],['optHablar','hablar'],['optVibrar','vibrar'],['optContinua','continua']].forEach(([id,k]) => {
+  $(id).onchange = () => { st[k] = $(id).checked; guardar(); pintar();
+    if(k==='continua' && quiero){ try{ rec.abort(); }catch(e){} }
+    if(k==='hablar' && st.hablar) try{ speechSynthesis.speak(new SpeechSynthesisUtterance('')); }catch(e){} };
+});
+$('escribir').onsubmit = e => { e.preventDefault(); const t = $('txtPrueba').value; if(!t.trim()) return;
+  const r = aplicar(t, 'texto'); if(!r.ok) $('ultima').textContent = 'No entendí: ' + t; $('txtPrueba').value = ''; };
+
+if(!SR) aviso('Este navegador no tiene reconocimiento de voz. Ábrela en Google Chrome (Android o computadora).');
+pintar();
+}
+</script>
+</body>
+</html>
