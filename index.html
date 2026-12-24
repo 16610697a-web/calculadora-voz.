@@ -29,13 +29,13 @@ header h1{font:800 20px/1 'Baloo 2',sans-serif;margin:0;color:var(--lila)}
 .chip{background:var(--card);color:var(--soft);border-radius:99px;padding:6px 12px;font-size:13px;min-height:34px}
 .chip.on{background:var(--lila2);color:var(--lila);font-weight:600}
 
-#pantalla{margin:10px 12px 0;background:var(--card);border-radius:22px;padding:14px 18px 16px;
+#pantalla{margin:10px 12px 0;background:var(--card);border-radius:22px;padding:18px 18px 20px;
   box-shadow:0 6px 18px rgba(91,75,219,.10)}
 #etqTotal{font-size:13px;color:var(--soft);display:flex;justify-content:space-between}
-#total{font:800 clamp(52px,17vw,96px)/1 'Baloo 2',sans-serif;letter-spacing:-1px;margin-top:4px;
+#total{font:800 clamp(72px,26vw,160px)/1 'Baloo 2',sans-serif;letter-spacing:-1px;margin-top:4px;
   overflow-wrap:anywhere;transition:color .2s}
 #total.flash{color:var(--menta)}
-#ultima{font-size:18px;color:var(--soft);min-height:27px;margin-top:2px;overflow-wrap:anywhere}
+#ultima{font-size:22px;color:var(--soft);min-height:32px;margin-top:2px;overflow-wrap:anywhere}
 #ultima b{color:var(--ink)}
 
 #oido{margin:10px 12px 0;border-radius:16px;padding:10px 14px;min-height:48px;font-size:17px;
@@ -46,13 +46,13 @@ body.escuchando #oido .punto{background:var(--menta);animation:lat 1.2s infinite
 @keyframes lat{50%{transform:scale(1.5);opacity:.5}}
 #oidoTxt{overflow-wrap:anywhere}
 
-#tira{flex:1;overflow-y:auto;margin:10px 12px 0;padding:0 2px}
-#tira:empty::before{content:"Aquí aparece cada cuenta que dictes.";color:var(--soft);font-size:15px;display:block;padding:14px 4px}
-.fila{display:flex;justify-content:space-between;align-items:baseline;gap:10px;background:var(--card);
-  border-radius:14px;padding:9px 14px;margin-bottom:6px;font-size:17px}
+#tira{flex:1;overflow-y:auto;margin:8px 12px 0;padding:0 2px;opacity:.75}
+#tira:empty::before{content:"Aquí aparece cada cuenta que dictes.";color:var(--soft);font-size:13px;display:block;padding:8px 4px}
+.fila{display:flex;justify-content:space-between;align-items:baseline;gap:10px;background:transparent;
+  border-bottom:1px solid var(--lila2);padding:5px 6px;font-size:14px}
 .fila .op{color:var(--soft);overflow-wrap:anywhere}
-.fila .res{font-weight:600;white-space:nowrap}
-.fila .acum{display:block;font-size:12px;color:var(--soft);font-weight:400;text-align:right}
+.fila .res{font-weight:500;white-space:nowrap}
+.fila .acum{display:inline;margin-left:8px;font-size:11px;color:var(--soft);font-weight:400;text-align:right}
 .fila.corr{outline:2px solid var(--amar)}
 .fila.reset{background:transparent;color:var(--soft);font-size:13px;justify-content:center;padding:4px}
 
@@ -85,6 +85,7 @@ dialog code{background:var(--lila2);border-radius:6px;padding:1px 6px;color:var(
 <header>
   <h1>Calculadora por voz</h1>
   <div class="chips">
+    <button class="chip" id="chipVoz" type="button">Voz: no</button>
     <button class="chip" id="chipModo" type="button">Suma todo</button>
     <button class="chip" id="chipAyuda" type="button">Ayuda</button>
   </div>
@@ -397,6 +398,7 @@ function pintar(){
     : `<div class="fila${x.corr?' corr':''}"><span class="op">${esc(x.op)}</span><span class="res">${esc(Calc.fmt(x.val))}<span class="acum">total ${esc(Calc.fmt(x.despues))}</span></span></div>`
   ).join('');
   $('chipModo').textContent = st.suma ? 'Suma todo' : 'Una a una';
+  $('chipVoz').textContent = st.hablar ? 'Voz: sí' : 'Voz: no'; $('chipVoz').classList.toggle('on', st.hablar);
   $('chipModo').classList.toggle('on', st.suma);
   $('optSuma').checked = st.suma; $('optRapida').checked = st.rapida; $('optHablar').checked = st.hablar;
   $('optVibrar').checked = st.vibrar; $('optContinua').checked = st.continua;
@@ -431,7 +433,7 @@ function aplicar(texto, origen){
   if(!ids.length) return {ok:false};
   if(st.tira.length > 400) st.tira.splice(0, st.tira.length-400);
   guardar(); pintar(); flash(); vib(35);
-  if(st.hablar) hablar(Calc.fmt(st.tira[st.tira.length-1].val) + (st.suma ? ', total ' + Calc.fmt(st.total) : ''));
+  if(st.hablar) hablar(Calc.fmt(st.tira[st.tira.length-1].val).replace(/,/g,''));
   return {ok:true, ids};
 }
 
@@ -484,7 +486,7 @@ function hablar(t){
   try{
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(t);
-    u.lang = 'es-MX'; u.rate = 1.15;
+    u.lang = 'es-MX'; u.rate = 1.3;
     const v = speechSynthesis.getVoices().find(v=>/es[-_]MX/i.test(v.lang)) || speechSynthesis.getVoices().find(v=>/^es/i.test(v.lang));
     if(v) u.voice = v;
     hablando = true;
@@ -598,6 +600,7 @@ $('btnMic').onclick = () => quiero ? apagar() : encender();
 $('btnDeshacer').onclick = deshacer;
 $('btnBorrar').onclick = borrar;
 $('chipModo').onclick = () => { st.suma = !st.suma; guardar(); pintar(); $('ultima').textContent = st.suma ? 'Cada cuenta se suma al total' : 'Cada cuenta nueva reemplaza el total'; };
+$('chipVoz').onclick = () => { st.hablar = !st.hablar; guardar(); pintar(); if(st.hablar){ try{ speechSynthesis.speak(new SpeechSynthesisUtterance('')); }catch(e){} hablar('Listo'); } $('ultima').textContent = st.hablar ? 'Te diré cada resultado en voz' : 'Ya no diré los resultados'; };
 $('chipAyuda').onclick = () => $('ayuda').showModal();
 $('cerrarAyuda').onclick = () => $('ayuda').close();
 [['optSuma','suma'],['optRapida','rapida'],['optHablar','hablar'],['optVibrar','vibrar'],['optContinua','continua']].forEach(([id,k]) => {
